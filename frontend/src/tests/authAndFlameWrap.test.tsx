@@ -89,7 +89,9 @@ describe("50/50 Split-Screen AuthView UI (Dark & Light Themes)", () => {
 
     expect(darkHtml).toContain('class="auth-split-shell"');
     expect(darkHtml).toContain('data-theme="dark"');
-    expect(darkHtml).toContain('aria-label="Switch to light mode"');
+    expect(darkHtml).toContain('role="switch"');
+    expect(darkHtml).toContain('aria-checked="true"');
+    expect(darkHtml).toContain('aria-label="Toggle dark mode"');
     expect(darkHtml).toContain("Evidence-First • Zero-Cost");
     expect(darkHtml).toContain("Sign in to PROOFPATH");
     expect(darkHtml).toContain('placeholder="Work email"');
@@ -115,7 +117,9 @@ describe("50/50 Split-Screen AuthView UI (Dark & Light Themes)", () => {
       />,
     );
     expect(lightHtml).toContain('data-theme="light"');
-    expect(lightHtml).toContain('aria-label="Switch to dark mode"');
+    expect(lightHtml).toContain('role="switch"');
+    expect(lightHtml).toContain('aria-checked="false"');
+    expect(lightHtml).toContain('aria-label="Toggle dark mode"');
   });
 
   it("renders Register mode with First name, Last name autoCapitalize, and 5-segment Password Strength Meter", () => {

@@ -1,6 +1,7 @@
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from "react";
 import { getInitials, useUserAvatars } from "../utils/avatarStore";
 import { ProofpathLogo } from "./ProofpathLogo";
+import { ThemeToggleSwitch } from "./ThemeToggleSwitch";
 import type { ThemeMode } from "./TopStatusBar";
 
 interface AuthViewProps {
@@ -291,32 +292,7 @@ export function AuthView({
         <div className="auth-form-container">
           <header className="auth-left-header">
             <ProofpathLogo size={32} showWordmark />
-
-            <button
-              type="button"
-              className="auth-theme-toggle"
-              aria-label={
-                activeTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"
-              }
-              title={
-                activeTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"
-              }
-              onClick={handleThemeToggle}
-            >
-              {activeTheme === "dark" ? (
-                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="12" r="4" />
-                  <path
-                    d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              ) : (
-                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
-                </svg>
-              )}
-            </button>
+            <ThemeToggleSwitch theme={activeTheme} onToggle={handleThemeToggle} />
           </header>
 
           <div className="auth-badge-row">

@@ -8,6 +8,7 @@ import {
   WaveActivityChart,
 } from "../components/DashboardCharts";
 import { OverviewKpiGrid, OverviewTab } from "../components/OverviewTab";
+import { ThemeToggleSwitch } from "../components/ThemeToggleSwitch";
 import { TopStatusBar } from "../components/TopStatusBar";
 import type {
   CaseDetail,
@@ -348,7 +349,37 @@ describe("Dual-theme executive dashboard & pure-CSS/SVG charts", () => {
 
     expect(html).toContain("Workspace / Overview &amp; Requirements");
     expect(html).toContain("Welcome back, Demo Investigator");
-    expect(html).toContain('aria-label="Switch to light theme"');
+    expect(html).toContain('role="switch"');
+    expect(html).toContain('aria-checked="true"');
+    expect(html).toContain('aria-label="Toggle dark mode"');
+    expect(html).toContain("theme-pill-switch is-dark");
     expect(html).toContain("DI");
+  });
+
+  it("renders tactile 3D ThemeToggleSwitch with aria-checked states and invokes onToggle", () => {
+    const onToggle = vi.fn();
+
+    const darkHtml = renderToStaticMarkup(
+      <ThemeToggleSwitch theme="dark" onToggle={onToggle} />,
+    );
+    expect(darkHtml).toContain('role="switch"');
+    expect(darkHtml).toContain('aria-checked="true"');
+    expect(darkHtml).toContain('aria-label="Toggle dark mode"');
+    expect(darkHtml).toContain("theme-pill-switch is-dark");
+    expect(darkHtml).toContain("theme-pill-knob-icon-moon");
+
+    const lightHtml = renderToStaticMarkup(
+      <ThemeToggleSwitch theme="light" onToggle={onToggle} />,
+    );
+    expect(lightHtml).toContain('role="switch"');
+    expect(lightHtml).toContain('aria-checked="false"');
+    expect(lightHtml).toContain("theme-pill-switch is-light");
+    expect(lightHtml).toContain("theme-pill-knob-icon-sun");
+
+    const switchEl = ThemeToggleSwitch({ theme: "dark", onToggle }) as ReactElement<
+      Record<string, unknown>
+    >;
+    (switchEl.props.onClick as () => void)();
+    expect(onToggle).toHaveBeenCalledTimes(1);
   });
 });
