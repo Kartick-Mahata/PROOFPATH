@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from logging.config import fileConfig
+from typing import Any
 
-from sqlalchemy import pool
+from sqlalchemy import pool, text
 
 from alembic import context
 from app.core.config import get_settings
@@ -41,6 +42,32 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def ensure_postgres_alembic_version_width(connection: Any) -> None:
+    """Widen alembic_version.version_num before Alembic opens its migration txn.
+
+    PostgreSQL enforces Alembic's default VARCHAR(32) limit, which truncates
+    35-char revision IDs such as '0003_add_contradictions_and_reviews'.
+    """
+    if connection.dialect.name != "postgresql":
+        return
+
+    connection.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS alembic_version ("
+            "version_num VARCHAR(128) NOT NULL, "
+            "CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)"
+            ")"
+        )
+    )
+    connection.execute(
+        text(
+            "ALTER TABLE alembic_version "
+            "ALTER COLUMN version_num TYPE VARCHAR(128)"
+        )
+    )
+    connection.commit()
+
+
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
     url = _resolve_url()
@@ -49,6 +76,7 @@ def run_migrations_online() -> None:
         connectable = build_engine(url)
 
     with connectable.connect() as connection:
+        ensure_postgres_alembic_version_width(connection)
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
