@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import type {
   CaseDetail,
   EvidenceClaim,
@@ -11,6 +11,8 @@ import type {
   RequirementItem,
   RequirementPriority,
 } from "../types/api";
+import { getPreferredScrollBehavior } from "../utils/scroll";
+import type { WorkspaceTabKey } from "./CaseSidebar";
 import {
   BreakdownDonutChart,
   NbeeStripedBarChart,
@@ -29,6 +31,7 @@ interface OverviewTabProps {
   canCreateRequirement: boolean;
   busy: boolean;
   onCreateRequirement: (payload: RequirementCreatePayload) => Promise<boolean>;
+  onNavigateTab?: (tab: WorkspaceTabKey) => void;
 }
 
 function requirementProgressPct(status: RequirementItem["status"]): number {
@@ -58,6 +61,148 @@ function formatShortTimestamp(iso: string): string {
   return iso.slice(0, 16).replace("T", " ");
 }
 
+interface OverviewKpiGridProps {
+  coveragePct: string;
+  metReqs: number;
+  totalReqs: number;
+  processedCount: number;
+  totalEvidence: number;
+  quarantinedCount: number;
+  claimCount: number;
+  mockClaimCount: number | null;
+  openContradictions: number;
+  totalContradictions: number | null;
+  onFocusRequirements: () => void;
+  onNavigateTab?: (tab: WorkspaceTabKey) => void;
+}
+
+export function OverviewKpiGrid({
+  coveragePct,
+  metReqs,
+  totalReqs,
+  processedCount,
+  totalEvidence,
+  quarantinedCount,
+  claimCount,
+  mockClaimCount,
+  openContradictions,
+  totalContradictions,
+  onFocusRequirements,
+  onNavigateTab,
+}: OverviewKpiGridProps) {
+  return (
+    <section className="kpi-grid-2x2" aria-label="Case KPI summary">
+      <button
+        type="button"
+        className="kpi-card kpi-card-hero kpi-card-clickable"
+        onClick={onFocusRequirements}
+      >
+        <div className="kpi-top-row">
+          <span className="kpi-label">Requirement Coverage</span>
+          <span className="kpi-icon-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <path d="M20 6 9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+        </div>
+        <div className="kpi-value">{coveragePct}</div>
+        <div className="row-between">
+          <span className="kpi-sub">
+            {metReqs} / {totalReqs} requirements met
+          </span>
+          <span
+            className="pill"
+            style={{
+              background: "rgba(255,255,255,0.18)",
+              borderColor: "rgba(255,255,255,0.3)",
+              color: "#ffffff",
+            }}
+          >
+            {totalReqs - metReqs === 0 && totalReqs > 0 ? "Complete" : "In Progress"}
+          </span>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        className="kpi-card kpi-card-clickable"
+        onClick={() => onNavigateTab?.("evidence")}
+      >
+        <div className="kpi-top-row">
+          <span className="kpi-label">Evidence Processed</span>
+          <span className="kpi-icon-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+              <path d="M14 2v6h6" />
+            </svg>
+          </span>
+        </div>
+        <div className="kpi-value">
+          {processedCount} / {totalEvidence}
+        </div>
+        <div className="row-between">
+          <span className="kpi-sub">SHA-256 provenance</span>
+          <span className={`pill ${quarantinedCount > 0 ? "pill-danger" : "pill-success"}`}>
+            {quarantinedCount > 0 ? `${quarantinedCount} Quarantined` : "Verified"}
+          </span>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        className="kpi-card kpi-card-clickable"
+        onClick={() => onNavigateTab?.("graph")}
+      >
+        <div className="kpi-top-row">
+          <span className="kpi-label">Extracted Claims</span>
+          <span className="kpi-icon-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="6" cy="6" r="3" />
+              <circle cx="18" cy="6" r="3" />
+              <circle cx="12" cy="18" r="3" />
+              <path d="M8.5 7.5 11 15.5M15.5 7.5 13 15.5" />
+            </svg>
+          </span>
+        </div>
+        <div className="kpi-value">{claimCount}</div>
+        <div className="row-between">
+          <span className="kpi-sub">
+            {mockClaimCount !== null ? `${mockClaimCount} mock-mode` : "Structured"}
+          </span>
+          <span className="pill pill-info">Validated</span>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        className="kpi-card kpi-card-clickable"
+        onClick={() => onNavigateTab?.("analysis")}
+      >
+        <div className="kpi-top-row">
+          <span className="kpi-label">Open Contradictions</span>
+          <span className="kpi-icon-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M10.3 3.9 1.8 18.2A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+              <path d="M12 9v4M12 17h.01" strokeLinecap="round" />
+            </svg>
+          </span>
+        </div>
+        <div className="kpi-value">{openContradictions}</div>
+        <div className="row-between">
+          <span className="kpi-sub">
+            {totalContradictions !== null
+              ? `${totalContradictions} total detected`
+              : "Graph conflicts"}
+          </span>
+          <span className={`pill ${openContradictions > 0 ? "pill-danger" : "pill-success"}`}>
+            {openContradictions > 0 ? "Action Needed" : "Clear"}
+          </span>
+        </div>
+      </button>
+    </section>
+  );
+}
+
 export function OverviewTab({
   caseDetail,
   requirements,
@@ -70,7 +215,9 @@ export function OverviewTab({
   canCreateRequirement,
   busy,
   onCreateRequirement,
+  onNavigateTab,
 }: OverviewTabProps) {
+  const requirementsSectionRef = useRef<HTMLElement | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [reqCode, setReqCode] = useState("");
   const [title, setTitle] = useState("");
@@ -149,105 +296,29 @@ export function OverviewTab({
       {/* Row 1: 2x2 KPI Grid (left 7) + Case Composition Donut (right 5) */}
       <div className="overview-grid-12">
         <div className="col-span-7">
-          <section className="kpi-grid-2x2" aria-label="Case KPI summary">
-            <div className="kpi-card kpi-card-hero">
-              <div className="kpi-top-row">
-                <span className="kpi-label">Requirement Coverage</span>
-                <span className="kpi-icon-badge" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2">
-                    <path d="M20 6 9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </span>
-              </div>
-              <div className="kpi-value">{coveragePct}</div>
-              <div className="row-between">
-                <span className="kpi-sub">
-                  {metReqs} / {totalReqs} requirements met
-                </span>
-                <span
-                  className="pill"
-                  style={{
-                    background: "rgba(255,255,255,0.18)",
-                    borderColor: "rgba(255,255,255,0.3)",
-                    color: "#ffffff",
-                  }}
-                >
-                  {totalReqs - metReqs === 0 && totalReqs > 0 ? "Complete" : "In Progress"}
-                </span>
-              </div>
-            </div>
-
-            <div className="kpi-card">
-              <div className="kpi-top-row">
-                <span className="kpi-label">Evidence Processed</span>
-                <span className="kpi-icon-badge" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
-                    <path d="M14 2v6h6" />
-                  </svg>
-                </span>
-              </div>
-              <div className="kpi-value">
-                {processedCount} / {totalEvidence}
-              </div>
-              <div className="row-between">
-                <span className="kpi-sub">SHA-256 provenance</span>
-                <span
-                  className={`pill ${
-                    metrics?.quarantined_or_failed_evidence_ids.length
-                      ? "pill-danger"
-                      : "pill-success"
-                  }`}
-                >
-                  {metrics?.quarantined_or_failed_evidence_ids.length
-                    ? `${metrics.quarantined_or_failed_evidence_ids.length} Quarantined`
-                    : "Verified"}
-                </span>
-              </div>
-            </div>
-
-            <div className="kpi-card">
-              <div className="kpi-top-row">
-                <span className="kpi-label">Extracted Claims</span>
-                <span className="kpi-icon-badge" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
-                    <circle cx="6" cy="6" r="3" />
-                    <circle cx="18" cy="6" r="3" />
-                    <circle cx="12" cy="18" r="3" />
-                    <path d="M8.5 7.5 11 15.5M15.5 7.5 13 15.5" />
-                  </svg>
-                </span>
-              </div>
-              <div className="kpi-value">{claimCount}</div>
-              <div className="row-between">
-                <span className="kpi-sub">
-                  {metrics ? `${metrics.mock_claim_count} mock-mode` : "Structured"}
-                </span>
-                <span className="pill pill-info">Validated</span>
-              </div>
-            </div>
-
-            <div className="kpi-card">
-              <div className="kpi-top-row">
-                <span className="kpi-label">Open Contradictions</span>
-                <span className="kpi-icon-badge" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M10.3 3.9 1.8 18.2A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z" />
-                    <path d="M12 9v4M12 17h.01" strokeLinecap="round" />
-                  </svg>
-                </span>
-              </div>
-              <div className="kpi-value">{openContradictions}</div>
-              <div className="row-between">
-                <span className="kpi-sub">
-                  {metrics ? `${metrics.total_contradiction_count} total detected` : "Graph conflicts"}
-                </span>
-                <span className={`pill ${openContradictions > 0 ? "pill-danger" : "pill-success"}`}>
-                  {openContradictions > 0 ? "Action Needed" : "Clear"}
-                </span>
-              </div>
-            </div>
-          </section>
+          <OverviewKpiGrid
+            coveragePct={coveragePct}
+            metReqs={metReqs}
+            totalReqs={totalReqs}
+            processedCount={processedCount}
+            totalEvidence={totalEvidence}
+            quarantinedCount={metrics?.quarantined_or_failed_evidence_ids.length ?? 0}
+            claimCount={claimCount}
+            mockClaimCount={metrics ? metrics.mock_claim_count : null}
+            openContradictions={openContradictions}
+            totalContradictions={metrics ? metrics.total_contradiction_count : null}
+            onFocusRequirements={() => {
+              if (requirementsSectionRef.current?.scrollIntoView) {
+                requirementsSectionRef.current.scrollIntoView({
+                  behavior: getPreferredScrollBehavior(),
+                  block: "start",
+                });
+              } else {
+                onNavigateTab?.("overview");
+              }
+            }}
+            onNavigateTab={onNavigateTab}
+          />
         </div>
 
         <div className="col-span-5">
@@ -267,7 +338,7 @@ export function OverviewTab({
 
       {/* Row 3: Requirements Progress Table (left 6) + Recent Activity Table (right 6) */}
       <div className="overview-grid-12">
-        <section className="card col-span-6">
+        <section ref={requirementsSectionRef} id="overview-requirements-section" className="card col-span-6">
           <div className="row-between" style={{ marginBottom: "0.75rem" }}>
             <h3 className="card-title" style={{ margin: 0 }}>
               Verification Requirements ({filteredRequirements.length})
@@ -433,6 +504,13 @@ export function OverviewTab({
             <h3 className="card-title" style={{ margin: 0 }}>
               Recent Evidence &amp; Review Activity ({activityRows.length})
             </h3>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onNavigateTab?.("review")}
+            >
+              Human Review ({reviews.length}) &rarr;
+            </button>
           </div>
 
           {activityRows.length === 0 ? (

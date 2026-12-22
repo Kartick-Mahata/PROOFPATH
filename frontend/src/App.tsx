@@ -572,6 +572,7 @@ export function App() {
                       canCreateRequirement={permissions.canCreateRequirement}
                       busy={busy}
                       onCreateRequirement={handleCreateRequirement}
+                      onNavigateTab={handleSelectTab}
                     />
                   ) : null}
 

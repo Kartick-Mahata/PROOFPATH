@@ -1,3 +1,4 @@
+import { isValidElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -6,7 +7,7 @@ import {
   NbeeStripedBarChart,
   WaveActivityChart,
 } from "../components/DashboardCharts";
-import { OverviewTab } from "../components/OverviewTab";
+import { OverviewKpiGrid, OverviewTab } from "../components/OverviewTab";
 import { TopStatusBar } from "../components/TopStatusBar";
 import type {
   CaseDetail,
@@ -234,6 +235,7 @@ describe("Dual-theme executive dashboard & pure-CSS/SVG charts", () => {
     );
 
     expect(html).toContain("kpi-card-hero");
+    expect(html).toContain("kpi-card-clickable");
     expect(html).toContain("50%");
     expect(html).toContain("2 / 2");
     expect(html).toContain("In Progress");
@@ -243,6 +245,75 @@ describe("Dual-theme executive dashboard & pure-CSS/SVG charts", () => {
     expect(html).toContain("REQ-TEMP");
     expect(html).toContain("sensor_a.txt");
     expect(html).toContain("escalate_case");
+  });
+
+  it("navigates to matching workspace tabs when clickable KPI cards are clicked", () => {
+    const onNavigateTab = vi.fn();
+    const onFocusRequirements = vi.fn();
+
+    function findButtons(node: unknown, out: ReactElement<Record<string, unknown>>[] = []) {
+      if (Array.isArray(node)) {
+        for (const item of node) findButtons(item, out);
+        return out;
+      }
+      if (!isValidElement(node)) {
+        return out;
+      }
+      const props = node.props as Record<string, unknown>;
+      if (node.type === "button") {
+        out.push(node as ReactElement<Record<string, unknown>>);
+      }
+      if (props.children !== undefined) {
+        findButtons(props.children, out);
+      }
+      return out;
+    }
+
+    function textOf(node: unknown): string {
+      if (typeof node === "string" || typeof node === "number") return String(node);
+      if (Array.isArray(node)) return node.map(textOf).join(" ");
+      if (isValidElement(node)) {
+        return textOf((node.props as Record<string, unknown>).children);
+      }
+      return "";
+    }
+
+    const tree = OverviewKpiGrid({
+      coveragePct: "50%",
+      metReqs: 1,
+      totalReqs: 2,
+      processedCount: 2,
+      totalEvidence: 2,
+      quarantinedCount: 0,
+      claimCount: 1,
+      mockClaimCount: 0,
+      openContradictions: 1,
+      totalContradictions: 1,
+      onFocusRequirements,
+      onNavigateTab,
+    });
+
+    const buttons = findButtons(tree);
+    expect(buttons).toHaveLength(4);
+
+    const contradictionsBtn = buttons.find((b) =>
+      textOf(b).includes("Open Contradictions"),
+    );
+    expect(contradictionsBtn).toBeDefined();
+    (contradictionsBtn!.props.onClick as () => void)();
+    expect(onNavigateTab).toHaveBeenCalledWith("analysis");
+
+    const evidenceBtn = buttons.find((b) => textOf(b).includes("Evidence Processed"));
+    (evidenceBtn!.props.onClick as () => void)();
+    expect(onNavigateTab).toHaveBeenCalledWith("evidence");
+
+    const claimsBtn = buttons.find((b) => textOf(b).includes("Extracted Claims"));
+    (claimsBtn!.props.onClick as () => void)();
+    expect(onNavigateTab).toHaveBeenCalledWith("graph");
+
+    const reqBtn = buttons.find((b) => textOf(b).includes("Requirement Coverage"));
+    (reqBtn!.props.onClick as () => void)();
+    expect(onFocusRequirements).toHaveBeenCalledTimes(1);
   });
 
   it("renders signed-in TopStatusBar greeting, breadcrumb, search, and theme toggle", () => {

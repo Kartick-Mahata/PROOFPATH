@@ -1,55 +1,30 @@
 .smoky-footer {
   position: relative;
   width: 100%;
-  overflow: hidden;
   overflow-anchor: none;
   margin-top: auto;
 }
 
 .smoky-footer-dark {
-  min-height: 460px;
-  background: #05070e;
+  background: #090d16;
   color: #e2e8f0;
   border-top: 1px solid rgba(148, 163, 184, 0.14);
 }
 
 .smoky-footer-light {
-  min-height: auto;
   background: #f8fafc;
   color: #0f172a;
   border-top: 1px solid #e2e8f0;
 }
 
-.smoky-footer-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.smoky-footer-top-blend {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 88px;
-  pointer-events: none;
-  z-index: 0;
-  background: linear-gradient(180deg, #070a11 0%, rgba(5, 7, 14, 0) 100%);
-}
-
 .smoky-footer-inner {
   position: relative;
-  z-index: 1;
   max-width: 1360px;
   margin: 0 auto;
-  padding: 3.25rem 1.5rem 2rem;
+  padding: 2.75rem 1.5rem 2rem;
   display: flex;
   flex-direction: column;
-  gap: 2.5rem;
+  gap: 2.25rem;
 }
 
 .smoky-footer-hero {

@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { SmokyFooter } from "../components/SmokyFooter";
 import { getPreferredScrollBehavior, scrollWorkspaceToTop } from "../utils/scroll";
 
-describe("SmokyFooter PROOFPATH rendering and theme gating", () => {
-  it("renders animated WebGL2 canvas, headline, CTAs, and type=button nav controls in Dark mode", () => {
+describe("Static clean PROOFPATH footer and theme gating", () => {
+  it("renders clean static footer without WebGL canvas or hackathon line in Dark mode", () => {
     const html = renderToStaticMarkup(
       <SmokyFooter
         theme="dark"
@@ -22,8 +22,9 @@ describe("SmokyFooter PROOFPATH rendering and theme gating", () => {
 
     expect(html).toContain("smoky-footer-dark");
     expect(html).toContain('data-footer-theme="dark"');
-    expect(html).toContain('class="smoky-footer-canvas"');
-    expect(html).toContain('aria-hidden="true"');
+    expect(html).not.toContain("<canvas");
+    expect(html).not.toContain("smoky-footer-canvas");
+    expect(html).not.toContain("smoky-footer-top-blend");
     expect(html).toContain("Every claim, backed by proof.");
     expect(html).toContain('type="button" class="btn smoky-footer-primary-btn">Open Evidence Graph</button>');
     expect(html).toContain('type="button" class="smoky-footer-link-btn">Overview</button>');
@@ -32,6 +33,8 @@ describe("SmokyFooter PROOFPATH rendering and theme gating", () => {
     expect(html).toContain('rel="noopener noreferrer"');
     expect(html).toContain("Mock Mode: mock/mock/mock");
     expect(html).toContain("Local-First • No External AI Uploads");
+    expect(html).toContain("© 2026 PROOFPATH.");
+    expect(html).not.toContain("Built for hackathon demonstration with synthetic data only.");
   });
 
   it("renders clean static footer with NO canvas in Light mode (and defaults to light when unset)", () => {
@@ -57,12 +60,14 @@ describe("SmokyFooter PROOFPATH rendering and theme gating", () => {
     expect(lightHtml).toContain("Every claim, backed by proof.");
     expect(lightHtml).toContain("Open Evidence Graph");
     expect(lightHtml).toContain("Mock Mode: mock/mock/mock");
+    expect(lightHtml).not.toContain("Built for hackathon demonstration with synthetic data only.");
 
     const defaultHtml = renderToStaticMarkup(
       <SmokyFooter health={null} onSelectTab={vi.fn()} />,
     );
     expect(defaultHtml).toContain("smoky-footer-light");
     expect(defaultHtml).not.toContain("<canvas");
+    expect(defaultHtml).not.toContain("Built for hackathon demonstration with synthetic data only.");
   });
 });
 
