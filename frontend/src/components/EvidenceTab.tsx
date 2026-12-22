@@ -9,6 +9,15 @@ import type {
   RequirementItem,
 } from "../types/api";
 import { createWavFileFromChunks } from "../utils/audioWav";
+import {
+  enqueueOfflineEvidence,
+  listQueuedEvidence,
+  type QueuedEvidenceItem,
+  queuedItemToFile,
+  removeQueuedEvidence,
+  updateQueuedEvidenceStatus,
+} from "../utils/offlineQueue";
+import { EvidenceCompareSlider } from "./EvidenceCompareSlider";
 
 export const DEFAULT_CAMERA_SOURCE_URI = "field-camera://live-capture";
 
@@ -98,6 +107,7 @@ function getSpeechRecognitionCtor(): SpeechCtor | null {
 }
 
 interface EvidenceTabProps {
+  caseId?: string;
   evidence: EvidenceItem[];
   requirements: RequirementItem[];
   canUploadEvidence: boolean;
@@ -137,6 +147,7 @@ function urgencyPillClass(urgency: DialectDecodeResponse["signals"]["urgency"]):
 }
 
 export function EvidenceTab({
+  caseId = "default-case",
   evidence,
   requirements,
   canUploadEvidence,
@@ -153,6 +164,21 @@ export function EvidenceTab({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [sourceUri, setSourceUri] = useState("");
   const [requirementId, setRequirementId] = useState("");
+
+  // Online / Offline & Offline Evidence Queue state
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== "undefined" && typeof navigator.onLine === "boolean"
+      ? navigator.onLine
+      : true,
+  );
+  const [queuedItems, setQueuedItems] = useState<QueuedEvidenceItem[]>([]);
+  const [queueBusy, setQueueBusy] = useState(false);
+  const [queueNotice, setQueueNotice] = useState<string | null>(null);
+
+  // Before/After Compare collapsible & local image preview map
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [localPreviews, setLocalPreviews] = useState<Record<string, string>>({});
+  const objectUrlsRef = useRef<string[]>([]);
 
   // Live Camera state
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
@@ -230,12 +256,53 @@ export function EvidenceTab({
     }
   }, [languageProfile]);
 
+  const refreshQueue = useCallback(async () => {
+    const items = await listQueuedEvidence(caseId);
+    setQueuedItems(items);
+  }, [caseId]);
+
   useEffect(() => {
+    void refreshQueue();
+  }, [refreshQueue]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    const urls = objectUrlsRef.current;
     return () => {
       stopCameraStream();
       stopMicCapture(false);
+      urls.forEach((u) => {
+        if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+          URL.revokeObjectURL(u);
+        }
+      });
     };
   }, [stopCameraStream, stopMicCapture]);
+
+  const registerLocalImagePreview = useCallback((file: File) => {
+    if (
+      file.type.startsWith("image/") &&
+      typeof URL !== "undefined" &&
+      typeof URL.createObjectURL === "function"
+    ) {
+      const previewUrl = URL.createObjectURL(file);
+      objectUrlsRef.current.push(previewUrl);
+      setLocalPreviews((prev) => ({ ...prev, [file.name]: previewUrl }));
+    }
+  }, []);
 
   async function handleOpenCamera(): Promise<void> {
     setCameraError(null);
@@ -448,17 +515,88 @@ export function EvidenceTab({
     if (!selectedFile) {
       return;
     }
-    const ok = await onUploadEvidence({
-      file: selectedFile,
-      sourceUri: sourceUri.trim() || undefined,
-      requirementId: requirementId || undefined,
-    });
-    if (ok) {
+        const ok = await onUploadEvidence({
+          file: selectedFile,
+          sourceUri: sourceUri.trim() || undefined,
+          requirementId: requirementId || undefined,
+        });
+        if (ok) {
+          registerLocalImagePreview(selectedFile);
+          setSelectedFile(null);
+          setSourceUri("");
+          setRequirementId("");
+          event.currentTarget.reset();
+        }
+      }
+
+  async function handleSaveToOfflineQueue(): Promise<void> {
+    if (!selectedFile) {
+      return;
+    }
+    setQueueBusy(true);
+    setQueueNotice(null);
+    try {
+      const queued = await enqueueOfflineEvidence({
+        caseId,
+        file: selectedFile,
+        sourceUri: sourceUri.trim() || undefined,
+        requirementId: requirementId || undefined,
+      });
+      registerLocalImagePreview(selectedFile);
+      await refreshQueue();
+      setQueueNotice(
+        `Saved "${queued.filename}" to offline queue (SHA-256: ${queued.sha256Hex.slice(0, 12)}...).`,
+      );
       setSelectedFile(null);
       setSourceUri("");
       setRequirementId("");
-      event.currentTarget.reset();
+    } catch (err) {
+      setQueueNotice(
+        err instanceof Error ? err.message : "Failed to save item to offline queue.",
+      );
+    } finally {
+      setQueueBusy(false);
     }
+  }
+
+  async function handleSyncPendingQueue(): Promise<void> {
+    const pending = queuedItems.filter((q) => q.status === "pending" || q.status === "failed");
+    if (pending.length === 0) {
+      return;
+    }
+    setQueueBusy(true);
+    setQueueNotice(null);
+    let syncedCount = 0;
+    let failedCount = 0;
+    for (const item of pending) {
+      try {
+        const file = queuedItemToFile(item);
+        const ok = await onUploadEvidence({
+          file,
+          sourceUri: item.sourceUri ?? undefined,
+          requirementId: item.requirementId ?? undefined,
+        });
+        if (ok) {
+          await updateQueuedEvidenceStatus(item.id, "synced", null);
+          syncedCount += 1;
+        } else {
+          await updateQueuedEvidenceStatus(item.id, "failed", "Upload rejected by server.");
+          failedCount += 1;
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Sync failed.";
+        await updateQueuedEvidenceStatus(item.id, "failed", msg);
+        failedCount += 1;
+      }
+    }
+    await refreshQueue();
+    setQueueNotice(`Sync finished: ${syncedCount} uploaded, ${failedCount} failed.`);
+    setQueueBusy(false);
+  }
+
+  async function handleRemoveQueuedItem(id: string): Promise<void> {
+    await removeQueuedEvidence(id);
+    await refreshQueue();
   }
 
   return (
@@ -466,9 +604,17 @@ export function EvidenceTab({
       {canUploadEvidence ? (
         <section className="card">
           <div className="row-between" style={{ marginBottom: "0.75rem" }}>
-            <h3 className="card-title" style={{ margin: 0 }}>
-              Upload Immutable Evidence
-            </h3>
+            <div className="row-actions">
+              <h3 className="card-title" style={{ margin: 0 }}>
+                Upload Immutable Evidence
+              </h3>
+              <span
+                className={`pill ${isOnline ? "pill-success" : "pill-warning"}`}
+                aria-label="Network connectivity status"
+              >
+                {isOnline ? "Online" : "Offline Mode"}
+              </span>
+            </div>
 
             <div className="field-capture-bar" role="group" aria-label="Field Capture (Camera & Voice)">
               <span className="field-capture-label">Field Capture (Camera &amp; Voice):</span>
@@ -547,14 +693,30 @@ export function EvidenceTab({
                 />
               </div>
             </div>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={busy || !selectedFile}
-            >
-              Upload &amp; Compute SHA-256
-            </button>
+            <div className="row-actions">
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={busy || !selectedFile}
+              >
+                Upload &amp; Compute SHA-256
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy || queueBusy || !selectedFile}
+                onClick={() => void handleSaveToOfflineQueue()}
+              >
+                Save to Offline Queue
+              </button>
+            </div>
           </form>
+
+          {queueNotice ? (
+            <div className="alert alert-info" style={{ marginTop: "0.8rem" }} role="status">
+              {queueNotice}
+            </div>
+          ) : null}
 
           {voicePanelOpen ? (
             <div className="voice-dialect-panel" role="region" aria-label="Live Voice Mic and Regional Dialect Decoder">
@@ -828,6 +990,113 @@ export function EvidenceTab({
           <span className="mono">{lastExtractResult.extractor_name}</span> ({lastExtractResult.extractor_mode}).
         </div>
       ) : null}
+
+      <section className="card" aria-label="Offline Field Evidence Queue">
+        <div className="row-between" style={{ marginBottom: "0.65rem" }}>
+          <div>
+            <h3 className="card-title" style={{ margin: 0 }}>
+              Offline Field Evidence Queue ({queuedItems.length})
+            </h3>
+            <div className="muted">
+              Stores local Web Crypto SHA-256 digests and payloads for weak-network sync
+            </div>
+          </div>
+          {queuedItems.some((q) => q.status !== "synced") ? (
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={busy || queueBusy || !isOnline || !canUploadEvidence}
+              onClick={() => void handleSyncPendingQueue()}
+            >
+              {queueBusy ? "Syncing..." : "Sync Pending Evidence"}
+            </button>
+          ) : null}
+        </div>
+
+        {queuedItems.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            No pending offline captures for this case. Use &ldquo;Save to Offline Queue&rdquo; when
+            signal is weak.
+          </p>
+        ) : (
+          <div style={{ overflowX: "auto" }}>
+            <table className="data-table data-table-compact">
+              <thead>
+                <tr>
+                  <th>Filename</th>
+                  <th>Local SHA-256</th>
+                  <th>Queued At</th>
+                  <th>Queue Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {queuedItems.map((q) => (
+                  <tr key={q.id}>
+                    <td>
+                      <strong>{q.filename}</strong>
+                      {q.sourceUri ? <div className="muted">{q.sourceUri}</div> : null}
+                    </td>
+                    <td className="mono" title={q.sha256Hex}>
+                      {q.sha256Hex.slice(0, 16)}…
+                    </td>
+                    <td className="mono muted">{q.queuedAt.slice(0, 19).replace("T", " ")}</td>
+                    <td>
+                      <span
+                        className={`pill ${
+                          q.status === "synced"
+                            ? "pill-success"
+                            : q.status === "failed"
+                              ? "pill-danger"
+                              : "pill-warning"
+                        }`}
+                      >
+                        {q.status}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => void handleRemoveQueuedItem(q.id)}
+                      >
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="card" aria-label="Before and After Evidence Comparison">
+        <div className="row-between">
+          <div>
+            <h3 className="card-title" style={{ margin: 0 }}>
+              Compare Evidence (Before vs After Split Slider)
+            </h3>
+            <div className="muted">
+              Drag, touch, or use keyboard arrows to compare two inspection frames side-by-side
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-expanded={compareOpen}
+            onClick={() => setCompareOpen((prev) => !prev)}
+          >
+            {compareOpen ? "Hide Comparison" : "Compare Evidence"}
+          </button>
+        </div>
+
+        {compareOpen ? (
+          <div style={{ marginTop: "0.9rem" }}>
+            <EvidenceCompareSlider evidence={evidence} localPreviews={localPreviews} />
+          </div>
+        ) : null}
+      </section>
 
       <section className="card">
         <h3 className="card-title">Evidence Registry &amp; SHA-256 Provenance ({evidence.length})</h3>

@@ -8,12 +8,14 @@ import {
 } from "./api/client";
 import { AnalysisNbeeTab } from "./components/AnalysisNbeeTab";
 import { AuthView } from "./components/AuthView";
+import { CasePassportModal } from "./components/CasePassportModal";
 import { CaseSidebar, type WorkspaceTabKey } from "./components/CaseSidebar";
 import { EvidenceTab } from "./components/EvidenceTab";
 import { GraphClaimsTab } from "./components/GraphClaimsTab";
 import { OverviewTab } from "./components/OverviewTab";
 import { ProfileModal } from "./components/ProfileModal";
 import { ReviewTab } from "./components/ReviewTab";
+import { ShiftHandoffModal } from "./components/ShiftHandoffModal";
 import { SmokyFooter } from "./components/SmokyFooter";
 import { type ThemeMode, TopStatusBar } from "./components/TopStatusBar";
 import type {
@@ -91,6 +93,8 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [passportOpen, setPassportOpen] = useState(false);
+  const [handoffOpen, setHandoffOpen] = useState(false);
   const mainContentRef = useRef<HTMLElement | null>(null);
   const pendingTabScrollRef = useRef(false);
 
@@ -188,7 +192,14 @@ export function App() {
   const loadCasesAndBootstrap = useCallback(async (): Promise<void> => {
     const listed = await client.listCases();
     setCases(listed.items);
+    let requestedCaseId: string | null = null;
+    if (typeof window !== "undefined") {
+      requestedCaseId = new URLSearchParams(window.location.search).get("case");
+    }
     setSelectedCaseId((prev) => {
+      if (requestedCaseId && listed.items.some((item) => item.id === requestedCaseId)) {
+        return requestedCaseId;
+      }
       if (prev && listed.items.some((item) => item.id === prev)) {
         return prev;
       }
@@ -536,6 +547,23 @@ export function App() {
                         </p>
                       ) : null}
                     </div>
+
+                    <div className="row-actions no-print">
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setPassportOpen(true)}
+                      >
+                        Case Passport
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={() => setHandoffOpen(true)}
+                      >
+                        Shift Handoff
+                      </button>
+                    </div>
                   </section>
 
                   <nav className="tab-bar" aria-label="Case sections">
@@ -578,6 +606,7 @@ export function App() {
 
                   {activeTab === "evidence" ? (
                     <EvidenceTab
+                      caseId={caseDetail.id}
                       evidence={evidence}
                       requirements={requirements}
                       canUploadEvidence={permissions.canUploadEvidence}
@@ -601,6 +630,8 @@ export function App() {
                     <AnalysisNbeeTab
                       contradictions={contradictions}
                       recommendations={recommendations}
+                      claims={claims}
+                      evidence={evidence}
                       canAnalyzeCase={permissions.canAnalyzeCase}
                       busy={busy}
                       onRunAnalysis={handleRunAnalysis}
@@ -634,6 +665,37 @@ export function App() {
             activeUser={user}
             onClose={() => setProfileOpen(false)}
           />
+
+          {caseDetail ? (
+            <>
+              <CasePassportModal
+                open={passportOpen}
+                caseDetail={caseDetail}
+                evidence={evidence}
+                contradictions={contradictions}
+                reviews={reviews}
+                metrics={graph?.metrics ?? null}
+                verificationUrl={
+                  typeof window !== "undefined"
+                    ? `${window.location.origin}/?case=${encodeURIComponent(caseDetail.id)}`
+                    : `/?case=${encodeURIComponent(caseDetail.id)}`
+                }
+                onClose={() => setPassportOpen(false)}
+              />
+              <ShiftHandoffModal
+                open={handoffOpen}
+                caseDetail={caseDetail}
+                metrics={graph?.metrics ?? null}
+                recommendations={recommendations}
+                verificationUrl={
+                  typeof window !== "undefined"
+                    ? `${window.location.origin}/?case=${encodeURIComponent(caseDetail.id)}`
+                    : `/?case=${encodeURIComponent(caseDetail.id)}`
+                }
+                onClose={() => setHandoffOpen(false)}
+              />
+            </>
+          ) : null}
         </div>
       )}
     </div>

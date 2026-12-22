@@ -1,8 +1,16 @@
-import type { ContradictionItem, NextBestEvidenceItem } from "../types/api";
+import type {
+  ContradictionItem,
+  EvidenceClaim,
+  EvidenceItem,
+  NextBestEvidenceItem,
+} from "../types/api";
+import { SafetyRiskTimeline } from "./SafetyRiskTimeline";
 
 interface AnalysisNbeeTabProps {
   contradictions: ContradictionItem[];
   recommendations: NextBestEvidenceItem[];
+  claims?: EvidenceClaim[];
+  evidence?: EvidenceItem[];
   canAnalyzeCase: boolean;
   busy: boolean;
   onRunAnalysis: () => Promise<void>;
@@ -31,6 +39,8 @@ function statusPillClass(status: ContradictionItem["status"]): string {
 export function AnalysisNbeeTab({
   contradictions,
   recommendations,
+  claims = [],
+  evidence = [],
   canAnalyzeCase,
   busy,
   onRunAnalysis,
@@ -57,6 +67,12 @@ export function AnalysisNbeeTab({
           </button>
         ) : null}
       </section>
+
+      <SafetyRiskTimeline
+        claims={claims}
+        contradictions={contradictions}
+        evidence={evidence}
+      />
 
       <section className="card">
         <h3 className="card-title">Detected Contradictions ({contradictions.length})</h3>
