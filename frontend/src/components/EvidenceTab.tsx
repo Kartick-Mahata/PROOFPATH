@@ -1,10 +1,101 @@
-import { type FormEvent, useState } from "react";
+import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type {
+  DialectDecodeRequest,
+  DialectDecodeResponse,
   EvidenceExtractionResponse,
   EvidenceItem,
   EvidenceVerifyResponse,
+  LanguageProfile,
   RequirementItem,
 } from "../types/api";
+import { createWavFileFromChunks } from "../utils/audioWav";
+
+export const DEFAULT_CAMERA_SOURCE_URI = "field-camera://live-capture";
+
+export const LANGUAGE_PROFILE_OPTIONS: ReadonlyArray<{
+  value: LanguageProfile;
+  label: string;
+}> = [
+  { value: "bn-rarh", label: "Purulia / Bankura বাংলা (রাঢ়ি)" },
+  { value: "bn-IN", label: "Standard বাংলা (bn-IN)" },
+  { value: "hi-IN", label: "हिन्दी (hi-IN)" },
+  { value: "en-IN", label: "English (en-IN)" },
+];
+
+export const DIALECT_SAMPLE_PHRASES: ReadonlyArray<{
+  label: string;
+  profile: LanguageProfile;
+  text: string;
+}> = [
+  {
+    label: "Purulia: Heat 89°C + Oil Leak",
+    profile: "bn-rarh",
+    text: "হামার ট্রান্সফরমারটা খুব গরম হইছে, ৮৯ ডিগ্রি সেলসিয়াস, আর তেল চুঁইছে",
+  },
+  {
+    label: "Purulia: Smoke + Power Cutoff",
+    profile: "bn-rarh",
+    text: "মেশিন থেকে ধোঁয়া বাইর হইছে, বিপদ আছে, এখনই কারেন্ট কাটো",
+  },
+  {
+    label: "Purulia: Work Completed",
+    profile: "bn-rarh",
+    text: "হামাদের কাজ সারা হই গেছে, এখন কোনো গড়বড় নাই",
+  },
+];
+
+export function speechLangForProfile(profile: LanguageProfile): string {
+  if (profile === "bn-rarh") {
+    return "bn-IN";
+  }
+  return profile;
+}
+
+export function supportsLiveCameraCapture(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    typeof navigator.mediaDevices !== "undefined" &&
+    typeof navigator.mediaDevices.getUserMedia === "function"
+  );
+}
+
+interface BrowserSpeechAlternative {
+  transcript: string;
+}
+
+interface BrowserSpeechResult {
+  isFinal: boolean;
+  0?: BrowserSpeechAlternative;
+}
+
+interface BrowserSpeechEvent {
+  resultIndex: number;
+  results: ArrayLike<BrowserSpeechResult>;
+}
+
+interface BrowserSpeechRecognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: BrowserSpeechEvent) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechCtor = new () => BrowserSpeechRecognition;
+
+function getSpeechRecognitionCtor(): SpeechCtor | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechCtor;
+    webkitSpeechRecognition?: SpeechCtor;
+  };
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
 
 interface EvidenceTabProps {
   evidence: EvidenceItem[];
@@ -22,6 +113,7 @@ interface EvidenceTabProps {
   }) => Promise<boolean>;
   onVerifyEvidence: (evidenceId: string) => Promise<void>;
   onExtractEvidence: (evidenceId: string) => Promise<void>;
+  onDecodeDialect?: (payload: DialectDecodeRequest) => Promise<DialectDecodeResponse>;
 }
 
 function statusPillClass(status: EvidenceItem["upload_status"]): string {
@@ -32,6 +124,16 @@ function statusPillClass(status: EvidenceItem["upload_status"]): string {
     return "pill-success";
   }
   return "pill-warning";
+}
+
+function urgencyPillClass(urgency: DialectDecodeResponse["signals"]["urgency"]): string {
+  if (urgency === "critical") {
+    return "pill-danger";
+  }
+  if (urgency === "warning") {
+    return "pill-warning";
+  }
+  return "pill-success";
 }
 
 export function EvidenceTab({
@@ -46,10 +148,300 @@ export function EvidenceTab({
   onUploadEvidence,
   onVerifyEvidence,
   onExtractEvidence,
+  onDecodeDialect,
 }: EvidenceTabProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [sourceUri, setSourceUri] = useState("");
   const [requirementId, setRequirementId] = useState("");
+
+  // Live Camera state
+  const [cameraModalOpen, setCameraModalOpen] = useState(false);
+  const [cameraStreaming, setCameraStreaming] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
+  const cameraFallbackInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Voice Mic & Dialect Decoder state
+  const [voicePanelOpen, setVoicePanelOpen] = useState(false);
+  const [languageProfile, setLanguageProfile] = useState<LanguageProfile>("bn-rarh");
+  const [recordingMic, setRecordingMic] = useState(false);
+  const [micStatus, setMicStatus] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState("");
+  const [recordedWavFile, setRecordedWavFile] = useState<File | null>(null);
+  const [decodeBusy, setDecodeBusy] = useState(false);
+  const [decodeError, setDecodeError] = useState<string | null>(null);
+  const [decodeResult, setDecodeResult] = useState<DialectDecodeResponse | null>(null);
+
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const audioChunksRef = useRef<Float32Array[]>([]);
+  const sampleRateRef = useRef<number>(16000);
+  const speechRecRef = useRef<BrowserSpeechRecognition | null>(null);
+
+  const stopCameraStream = useCallback(() => {
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((track) => track.stop());
+      cameraStreamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraStreaming(false);
+  }, []);
+
+  const stopMicCapture = useCallback((finalizeWav: boolean) => {
+    if (speechRecRef.current) {
+      try {
+        speechRecRef.current.stop();
+      } catch {
+        // Ignore stop errors if already ended.
+      }
+      speechRecRef.current = null;
+    }
+    if (processorRef.current) {
+      try {
+        processorRef.current.disconnect();
+      } catch {
+        // Ignore disconnect errors.
+      }
+      processorRef.current.onaudioprocess = null;
+      processorRef.current = null;
+    }
+    if (audioContextRef.current) {
+      void audioContextRef.current.close().catch(() => undefined);
+      audioContextRef.current = null;
+    }
+    if (micStreamRef.current) {
+      micStreamRef.current.getTracks().forEach((track) => track.stop());
+      micStreamRef.current = null;
+    }
+    setRecordingMic(false);
+
+    if (finalizeWav && audioChunksRef.current.length > 0) {
+      const wavFile = createWavFileFromChunks(
+        audioChunksRef.current,
+        sampleRateRef.current,
+        `field_voice_${languageProfile}_${Date.now()}.wav`,
+      );
+      setRecordedWavFile(wavFile);
+      setMicStatus(`Captured 16kHz mono WAV (${wavFile.size} bytes).`);
+    }
+  }, [languageProfile]);
+
+  useEffect(() => {
+    return () => {
+      stopCameraStream();
+      stopMicCapture(false);
+    };
+  }, [stopCameraStream, stopMicCapture]);
+
+  async function handleOpenCamera(): Promise<void> {
+    setCameraError(null);
+    setCameraModalOpen(true);
+
+    if (!supportsLiveCameraCapture()) {
+      setCameraError(
+        "Live getUserMedia camera is unavailable in this browser. Use device capture fallback below.",
+      );
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+      });
+      cameraStreamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+      setCameraStreaming(true);
+    } catch (err) {
+      stopCameraStream();
+      setCameraError(
+        err instanceof Error
+          ? `Camera access blocked (${err.message}). Use device capture fallback below.`
+          : "Camera unavailable. Use device capture fallback below.",
+      );
+    }
+  }
+
+  function handleCapturePhoto(): void {
+    const video = videoRef.current;
+    if (!video || !cameraStreaming) {
+      return;
+    }
+    const width = video.videoWidth || 1280;
+    const height = video.videoHeight || 720;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      setCameraError("Canvas rendering context is unavailable.");
+      return;
+    }
+    ctx.drawImage(video, 0, 0, width, height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          setCameraError("Could not encode JPEG snapshot.");
+          return;
+        }
+        const photoFile = new File([blob], `field_camera_${Date.now()}.jpg`, {
+          type: "image/jpeg",
+        });
+        setSelectedFile(photoFile);
+        setSourceUri(DEFAULT_CAMERA_SOURCE_URI);
+        stopCameraStream();
+        setCameraModalOpen(false);
+      },
+      "image/jpeg",
+      0.9,
+    );
+  }
+
+  function handleCameraFallbackChange(event: ChangeEvent<HTMLInputElement>): void {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+    setSelectedFile(file);
+    setSourceUri(DEFAULT_CAMERA_SOURCE_URI);
+    stopCameraStream();
+    setCameraModalOpen(false);
+    event.target.value = "";
+  }
+
+  async function handleStartMic(): Promise<void> {
+    setDecodeError(null);
+    setRecordedWavFile(null);
+    audioChunksRef.current = [];
+
+    if (!supportsLiveCameraCapture()) {
+      setMicStatus(
+        "Live microphone getUserMedia is unavailable; use quick dialect samples or type field notes below.",
+      );
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micStreamRef.current = stream;
+
+      const AudioCtxCtor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtxCtor) {
+        const audioCtx = new AudioCtxCtor();
+        audioContextRef.current = audioCtx;
+        sampleRateRef.current = audioCtx.sampleRate;
+        const source = audioCtx.createMediaStreamSource(stream);
+        const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+        processorRef.current = processor;
+        processor.onaudioprocess = (ev) => {
+          const channel = ev.inputBuffer.getChannelData(0);
+          audioChunksRef.current.push(new Float32Array(channel));
+        };
+        source.connect(processor);
+        processor.connect(audioCtx.destination);
+      }
+
+      const SpeechRec = getSpeechRecognitionCtor();
+      if (SpeechRec) {
+        const rec = new SpeechRec();
+        rec.lang = speechLangForProfile(languageProfile);
+        rec.continuous = true;
+        rec.interimResults = false;
+        rec.onresult = (ev) => {
+          const added: string[] = [];
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            const res = ev.results[i];
+            if (res?.isFinal && res[0]?.transcript) {
+              added.push(res[0].transcript.trim());
+            }
+          }
+          if (added.length > 0) {
+            setTranscript((prev) => `${prev ? `${prev} ` : ""}${added.join(" ")}`);
+          }
+        };
+        rec.onerror = () => {
+          setMicStatus("Recording WAV audio (browser speech recognition unavailable offline).");
+        };
+        speechRecRef.current = rec;
+        rec.start();
+      }
+
+      setRecordingMic(true);
+      setMicStatus("Recording live mic (16kHz mono PCM WAV ready on stop)...");
+    } catch (err) {
+      stopMicCapture(false);
+      setMicStatus(
+        err instanceof Error
+          ? `Microphone permission blocked (${err.message}). Type text or tap a sample phrase below.`
+          : "Microphone unavailable. Use quick sample phrases below.",
+      );
+    }
+  }
+
+  async function handleDecodeDialect(): Promise<void> {
+    if (!transcript.trim()) {
+      setDecodeError("Enter, speak, or pick a sample field phrase before decoding.");
+      return;
+    }
+    if (!onDecodeDialect) {
+      setDecodeError("Dialect decoder service is unavailable.");
+      return;
+    }
+    setDecodeBusy(true);
+    setDecodeError(null);
+    try {
+      const result = await onDecodeDialect({
+        text: transcript,
+        language_profile: languageProfile,
+      });
+      setDecodeResult(result);
+    } catch (err) {
+      setDecodeError(
+        err instanceof Error ? err.message : "Failed to decode local language statement.",
+      );
+    } finally {
+      setDecodeBusy(false);
+    }
+  }
+
+  async function handleAttachVoiceOrTranscriptUpload(): Promise<void> {
+    let uploadFile = recordedWavFile;
+    if (!uploadFile) {
+      if (!transcript.trim()) {
+        setDecodeError("Record voice audio or enter/decode a field transcript before uploading.");
+        return;
+      }
+      const payload = {
+        language_profile: languageProfile,
+        transcript: transcript.trim(),
+        decoded: decodeResult,
+      };
+      uploadFile = new File(
+        [JSON.stringify(payload, null, 2)],
+        `field_transcript_${languageProfile}_${Date.now()}.json`,
+        { type: "application/json" },
+      );
+    }
+
+    const ok = await onUploadEvidence({
+      file: uploadFile,
+      sourceUri: `field-mic://${languageProfile}`,
+      requirementId: requirementId || undefined,
+    });
+    if (ok) {
+      setRecordedWavFile(null);
+      setTranscript("");
+      setDecodeResult(null);
+      setMicStatus("Uploaded captured voice/transcript into immutable SHA-256 registry.");
+    }
+  }
 
   async function handleUpload(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -73,17 +465,59 @@ export function EvidenceTab({
     <div className="stack">
       {canUploadEvidence ? (
         <section className="card">
-          <h3 className="card-title">Upload Immutable Evidence</h3>
+          <div className="row-between" style={{ marginBottom: "0.75rem" }}>
+            <h3 className="card-title" style={{ margin: 0 }}>
+              Upload Immutable Evidence
+            </h3>
+
+            <div className="field-capture-bar" role="group" aria-label="Field Capture (Camera & Voice)">
+              <span className="field-capture-label">Field Capture (Camera &amp; Voice):</span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => void handleOpenCamera()}
+              >
+                Open Camera
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${voicePanelOpen ? "btn-primary" : ""}`.trim()}
+                aria-expanded={voicePanelOpen}
+                onClick={() => setVoicePanelOpen((prev) => !prev)}
+              >
+                Voice Mic &amp; Dialect
+              </button>
+              <input
+                ref={cameraFallbackInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="sr-only-input"
+                aria-label="Fallback environment camera capture"
+                onChange={handleCameraFallbackChange}
+              />
+            </div>
+          </div>
+
+          {selectedFile ? (
+            <div className="alert alert-info" style={{ marginBottom: "0.85rem" }} role="status">
+              <strong>Attached File Ready:</strong> <span className="mono">{selectedFile.name}</span>{" "}
+              ({selectedFile.size} bytes)
+            </div>
+          ) : null}
+
           <form onSubmit={(e) => void handleUpload(e)}>
             <div className="form-grid">
               <div className="field">
-                <label htmlFor="ev-file">Evidence File (PDF, PNG/JPG/WEBP, TXT/JSON, WAV/MP3/OGG/M4A)</label>
+                <label htmlFor="ev-file">
+                  Evidence File (PDF, PNG/JPG/WEBP, TXT/JSON, WAV/MP3/OGG/M4A)
+                </label>
                 <input
                   id="ev-file"
                   className="input"
                   type="file"
                   onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-                  required
+                  required={!selectedFile}
                 />
               </div>
               <div className="field">
@@ -121,7 +555,261 @@ export function EvidenceTab({
               Upload &amp; Compute SHA-256
             </button>
           </form>
+
+          {voicePanelOpen ? (
+            <div className="voice-dialect-panel" role="region" aria-label="Live Voice Mic and Regional Dialect Decoder">
+              <div className="row-between" style={{ marginBottom: "0.75rem" }}>
+                <div>
+                  <strong>Live Voice Mic &amp; Local Language Engine</strong>
+                  <div className="muted">
+                    16kHz mono PCM WAV recorder + offline Purulia / Bankura Rarh Bengali decoder
+                  </div>
+                </div>
+                <span className="pill pill-mock">Zero-Network Decoder</span>
+              </div>
+
+              <div className="form-grid" style={{ marginBottom: "0.75rem" }}>
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label htmlFor="voice-lang-profile">Language / Dialect Profile</label>
+                  <select
+                    id="voice-lang-profile"
+                    className="select"
+                    value={languageProfile}
+                    onChange={(e) => setLanguageProfile(e.target.value as LanguageProfile)}
+                  >
+                    {LANGUAGE_PROFILE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="field" style={{ marginBottom: 0, justifyContent: "flex-end" }}>
+                  <div className="row-actions">
+                    <button
+                      type="button"
+                      className={`btn ${recordingMic ? "pill-danger" : "btn-primary"}`.trim()}
+                      onClick={() => {
+                        if (recordingMic) {
+                          stopMicCapture(true);
+                        } else {
+                          void handleStartMic();
+                        }
+                      }}
+                    >
+                      {recordingMic ? "Stop Mic" : "Start Mic"}
+                    </button>
+                    {recordedWavFile ? (
+                      <span className="pill pill-success">
+                        WAV Ready ({recordedWavFile.size} bytes)
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+
+              {micStatus ? (
+                <p className="muted" style={{ margin: "0 0 0.65rem" }} role="status">
+                  {micStatus}
+                </p>
+              ) : null}
+
+              <div style={{ marginBottom: "0.65rem" }}>
+                <div className="muted" style={{ marginBottom: "0.35rem" }}>
+                  Quick Purulia / Bankura &amp; Bengali sample phrases:
+                </div>
+                <div className="row-actions">
+                  {DIALECT_SAMPLE_PHRASES.map((sample) => (
+                    <button
+                      key={sample.label}
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        setLanguageProfile(sample.profile);
+                        setTranscript(sample.text);
+                        setDecodeError(null);
+                      }}
+                    >
+                      {sample.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="voice-transcript-box">Field Transcript (spoken or typed)</label>
+                <textarea
+                  id="voice-transcript-box"
+                  className="textarea"
+                  placeholder="Speak in Purulia / Bankura Bengali, Standard Bengali, Hindi, or English — or tap a sample phrase above..."
+                  value={transcript}
+                  onChange={(e) => setTranscript(e.target.value)}
+                />
+              </div>
+
+              <div className="row-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={decodeBusy || !transcript.trim()}
+                  onClick={() => void handleDecodeDialect()}
+                >
+                  {decodeBusy ? "Decoding..." : "Decode Local Language"}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy || (!recordedWavFile && !transcript.trim())}
+                  onClick={() => void handleAttachVoiceOrTranscriptUpload()}
+                >
+                  Attach Voice WAV &amp; Upload
+                </button>
+              </div>
+
+              {decodeError ? (
+                <div className="alert alert-error" style={{ marginTop: "0.75rem" }} role="alert">
+                  {decodeError}
+                </div>
+              ) : null}
+
+              {decodeResult ? (
+                <div className="dialect-result-card" role="region" aria-label="Dialect decode result">
+                  <div className="row-between" style={{ marginBottom: "0.65rem" }}>
+                    <strong>Detected Dialect: {decodeResult.detected_dialect}</strong>
+                    <span className={`pill ${urgencyPillClass(decodeResult.signals.urgency)}`}>
+                      Urgency: {decodeResult.signals.urgency}
+                    </span>
+                  </div>
+
+                  <div className="dialect-grid">
+                    <div>
+                      <div className="dialect-label">Matched Purulia / Bankura Terms</div>
+                      {decodeResult.matched_dialect_terms.length === 0 ? (
+                        <div className="muted">None (already standard phrasing)</div>
+                      ) : (
+                        <div className="row-actions">
+                          {decodeResult.matched_dialect_terms.map((m) => (
+                            <span
+                              key={`${m.source_term}-${m.standard_term}`}
+                              className="pill pill-info"
+                            >
+                              {m.source_term} &rarr; {m.standard_term}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <div className="dialect-label">Standard Bengali</div>
+                      <div>{decodeResult.normalized_standard_text}</div>
+                    </div>
+
+                    <div>
+                      <div className="dialect-label">English Translation</div>
+                      <div>{decodeResult.english_summary}</div>
+                    </div>
+
+                    <div>
+                      <div className="dialect-label">Extracted Safety Signals</div>
+                      <div className="row-actions">
+                        <span className="pill">
+                          Temp:{" "}
+                          {decodeResult.signals.detected_temperature_celsius !== null
+                            ? `${decodeResult.signals.detected_temperature_celsius} °C`
+                            : "N/A"}
+                        </span>
+                        <span
+                          className={`pill ${
+                            decodeResult.signals.oil_leak_detected ? "pill-warning" : ""
+                          }`}
+                        >
+                          Oil Leak: {decodeResult.signals.oil_leak_detected ? "Yes" : "No"}
+                        </span>
+                        <span
+                          className={`pill ${
+                            decodeResult.signals.smoke_detected ? "pill-danger" : ""
+                          }`}
+                        >
+                          Smoke: {decodeResult.signals.smoke_detected ? "Yes" : "No"}
+                        </span>
+                        <span
+                          className={`pill ${
+                            decodeResult.signals.work_completed ? "pill-success" : ""
+                          }`}
+                        >
+                          Work Completed: {decodeResult.signals.work_completed ? "Yes" : "No"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </section>
+      ) : null}
+
+      {cameraModalOpen ? (
+        <div
+          className="profile-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Live Field Camera Capture"
+        >
+          <div className="card camera-modal">
+            <div className="row-between" style={{ marginBottom: "0.75rem" }}>
+              <h3 className="card-title" style={{ margin: 0 }}>
+                Live Camera Capture
+              </h3>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  stopCameraStream();
+                  setCameraModalOpen(false);
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+
+            {cameraError ? (
+              <div className="alert alert-warning" style={{ marginBottom: "0.75rem" }} role="alert">
+                {cameraError}
+              </div>
+            ) : null}
+
+            <div className="camera-preview-frame">
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className="camera-video-preview"
+              />
+            </div>
+
+            <div className="row-between" style={{ marginTop: "0.9rem" }}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => cameraFallbackInputRef.current?.click()}
+              >
+                Device Camera / File Fallback
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!cameraStreaming}
+                onClick={handleCapturePhoto}
+              >
+                Capture Photo
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {lastVerifyResult ? (

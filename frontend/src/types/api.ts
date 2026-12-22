@@ -366,3 +366,34 @@ export interface HumanReviewListResponse {
   total: number;
   items: HumanReviewItem[];
 }
+
+export type LanguageProfile = "bn-rarh" | "bn-IN" | "hi-IN" | "en-IN";
+
+export interface DialectDecodeRequest {
+  text: string;
+  language_profile: LanguageProfile;
+}
+
+export interface DialectTermMatch {
+  source_term: string;
+  standard_term: string;
+}
+
+export interface DialectInspectionSignals {
+  detected_temperature_celsius: number | null;
+  oil_leak_detected: boolean;
+  smoke_detected: boolean;
+  work_completed: boolean;
+  urgency: "critical" | "warning" | "normal";
+}
+
+export interface DialectDecodeResponse {
+  language_profile: LanguageProfile;
+  detected_dialect: string;
+  original_text: string;
+  normalized_standard_text: string;
+  english_summary: string;
+  matched_dialect_terms: DialectTermMatch[];
+  signals: DialectInspectionSignals;
+  decoder_mode: "deterministic_local";
+}

@@ -133,4 +133,43 @@ describe("ApiClient contracts and error handling", () => {
       "https://proofpath-api.onrender.com/docs",
     );
   });
+
+  it("calls POST /api/v1/evidence/decode-dialect with bearer token and payload", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      jsonResponse(200, {
+        language_profile: "bn-rarh",
+        detected_dialect: "Purulia / Bankura Rarh Bengali (bn-rarh)",
+        original_text: "হামার ট্রান্সফরমার গরম হইছে",
+        normalized_standard_text: "আমার ট্রান্সফরমার অতিরিক্ত তাপমাত্রা",
+        english_summary: "[WARNING] Excessive temperature reported.",
+        matched_dialect_terms: [{ source_term: "হামার", standard_term: "আমার" }],
+        signals: {
+          detected_temperature_celsius: null,
+          oil_leak_detected: false,
+          smoke_detected: false,
+          work_completed: false,
+          urgency: "warning",
+        },
+        decoder_mode: "deterministic_local",
+      }),
+    );
+
+    const client = new ApiClient({
+      baseUrl: "http://127.0.0.1:8000",
+      getToken: () => "tok",
+      fetchImpl: fetchMock,
+    });
+
+    const result = await client.decodeDialect({
+      text: "হামার ট্রান্সফরমার গরম হইছে",
+      language_profile: "bn-rarh",
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("http://127.0.0.1:8000/api/v1/evidence/decode-dialect");
+    expect(init?.method).toBe("POST");
+    expect(result.decoder_mode).toBe("deterministic_local");
+    expect(result.signals.urgency).toBe("warning");
+  });
 });

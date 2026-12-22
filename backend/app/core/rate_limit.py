@@ -98,3 +98,4 @@ class SlidingWindowRateLimiter:
 
 
 auth_rate_limiter = SlidingWindowRateLimiter()
+dialect_rate_limiter = SlidingWindowRateLimiter()

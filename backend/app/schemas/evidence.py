@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.db.enums import EvidenceModality, UploadStatus
 
@@ -51,3 +51,53 @@ class EvidenceVerifyResponse(BaseModel):
     upload_status: UploadStatus
     verified_at: datetime
     message: str
+
+
+LanguageProfileLiteral = Literal["bn-rarh", "bn-IN", "hi-IN", "en-IN"]
+UrgencyLevelLiteral = Literal["critical", "warning", "normal"]
+
+
+class DialectDecodeRequest(BaseModel):
+    """Input payload for deterministic zero-network regional dialect decoding."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(..., min_length=1, max_length=5000)
+    language_profile: LanguageProfileLiteral = "bn-rarh"
+
+    @field_validator("text")
+    @classmethod
+    def _validate_non_blank_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Input text must not be blank.")
+        return value
+
+
+class DialectTermMatchResponse(BaseModel):
+    """Matched regional dialect phrase/term and its standard normalization."""
+
+    source_term: str
+    standard_term: str
+
+
+class InspectionSignalsResponse(BaseModel):
+    """Extracted frontline safety signals from normalized statement."""
+
+    detected_temperature_celsius: float | None
+    oil_leak_detected: bool
+    smoke_detected: bool
+    work_completed: bool
+    urgency: UrgencyLevelLiteral
+
+
+class DialectDecodeResponse(BaseModel):
+    """Structured offline dialect decoding result."""
+
+    language_profile: LanguageProfileLiteral
+    detected_dialect: str
+    original_text: str
+    normalized_standard_text: str
+    english_summary: str
+    matched_dialect_terms: list[DialectTermMatchResponse]
+    signals: InspectionSignalsResponse
+    decoder_mode: Literal["deterministic_local"] = "deterministic_local"

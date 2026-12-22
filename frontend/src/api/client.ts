@@ -7,6 +7,8 @@ import type {
   CaseListResponse,
   ContradictionListResponse,
   ContradictionStatus,
+  DialectDecodeRequest,
+  DialectDecodeResponse,
   EvidenceClaimListResponse,
   EvidenceExtractionResponse,
   EvidenceGraphResponse,
@@ -317,5 +319,12 @@ export class ApiClient {
     return this.request<HumanReviewListResponse>(
       `/api/v1/cases/${encodeURIComponent(caseId)}/reviews`,
     );
+  }
+
+  decodeDialect(payload: DialectDecodeRequest): Promise<DialectDecodeResponse> {
+    return this.request<DialectDecodeResponse>("/api/v1/evidence/decode-dialect", {
+      method: "POST",
+      body: payload,
+    });
   }
 }

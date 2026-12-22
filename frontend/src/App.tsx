@@ -588,6 +588,7 @@ export function App() {
                       onUploadEvidence={handleUploadEvidence}
                       onVerifyEvidence={handleVerifyEvidence}
                       onExtractEvidence={handleExtractEvidence}
+                      onDecodeDialect={(payload) => client.decodeDialect(payload)}
                     />
                   ) : null}
 
