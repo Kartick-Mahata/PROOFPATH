@@ -1,0 +1,35 @@
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="pp-fav-left" x1="6" y1="4" x2="42" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#2563eb" />
+    </linearGradient>
+    <linearGradient id="pp-fav-right" x1="24" y1="4" x2="42" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284c7" />
+      <stop offset="100%" stop-color="#1d4ed8" />
+    </linearGradient>
+    <clipPath id="pp-fav-clip">
+      <path d="M24 3.5C16.2 3.5 9.8 6.4 7.4 7.5C6.1 8.1 5.2 9.4 5.2 10.9V22.8C5.2 34.1 13.5 41.8 24 44.8C34.5 41.8 42.8 34.1 42.8 22.8V10.9C42.8 9.4 41.9 8.1 40.6 7.5C38.2 6.4 31.8 3.5 24 3.5Z" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#pp-fav-clip)">
+    <rect x="0" y="0" width="48" height="48" fill="url(#pp-fav-left)" />
+    <rect x="24" y="0" width="24" height="48" fill="url(#pp-fav-right)" opacity="0.68" />
+    <path
+      d="M4.5 29.8L14.5 28.4L22.5 34.8L34.5 18.8"
+      stroke="#ffffff"
+      stroke-width="2.6"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
+  <path
+    d="M24 3.5C16.2 3.5 9.8 6.4 7.4 7.5C6.1 8.1 5.2 9.4 5.2 10.9V22.8C5.2 34.1 13.5 41.8 24 44.8C34.5 41.8 42.8 34.1 42.8 22.8V10.9C42.8 9.4 41.9 8.1 40.6 7.5C38.2 6.4 31.8 3.5 24 3.5Z"
+    stroke="#bae6fd"
+    stroke-opacity="0.78"
+    stroke-width="1.5"
+  />
+  <circle cx="14.5" cy="28.4" r="3.1" fill="#1e62d0" stroke="#ffffff" stroke-width="2.2" />
+  <circle cx="22.5" cy="34.8" r="3.3" fill="#1d56c4" stroke="#ffffff" stroke-width="2.2" />
+  <circle cx="34.5" cy="18.8" r="3.3" fill="#1955c6" stroke="#ffffff" stroke-width="2.2" />
+</svg>

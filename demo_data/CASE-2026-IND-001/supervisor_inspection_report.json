@@ -1,0 +1,7 @@
+{
+  "temperature": "89 C",
+  "valve_status": "UNSAFE",
+  "observed_at": "2026-12-20T14:40:00Z",
+  "inspector": "Shift A Telemetry Unit",
+  "asset_code": "TRANSFORMER-B04"
+}

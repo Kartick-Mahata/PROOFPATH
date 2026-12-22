@@ -1,0 +1,142 @@
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #070a11;
+  --bg-sidebar: #090d16;
+  --bg-surface: #0c111b;
+  --bg-elevated: #131b2c;
+  --bg-subtle: #0f1623;
+  --border-muted: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.28);
+
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  --accent-primary: #38bdf8;
+  --accent-primary-hover: #0ea5e9;
+  --accent-blue: #2563eb;
+  --accent-success: #10b981;
+  --accent-warning: #f59e0b;
+  --accent-danger: #ef4444;
+  --accent-purple: #a78bfa;
+
+  --hero-kpi-gradient: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+  --card-shadow: 0 12px 32px rgba(2, 6, 23, 0.45);
+  --bar-stripe-a: rgba(56, 189, 248, 0.2);
+  --bar-stripe-b: rgba(30, 41, 59, 0.72);
+  --bar-top-gradient: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%);
+  --grid-line: rgba(148, 163, 184, 0.1);
+
+  --pill-mock-bg: rgba(16, 185, 129, 0.14);
+  --pill-mock-text: #6ee7b7;
+  --pill-mock-border: rgba(16, 185, 129, 0.45);
+
+  --pill-role-bg: rgba(56, 189, 248, 0.14);
+  --pill-role-text: #7dd3fc;
+  --pill-role-border: rgba(56, 189, 248, 0.45);
+
+  --pill-danger-bg: rgba(239, 68, 68, 0.16);
+  --pill-danger-text: #fca5a5;
+  --pill-danger-border: rgba(239, 68, 68, 0.45);
+
+  --pill-warning-bg: rgba(245, 158, 11, 0.16);
+  --pill-warning-text: #fcd34d;
+  --pill-warning-border: rgba(245, 158, 11, 0.45);
+
+  --pill-success-bg: rgba(16, 185, 129, 0.16);
+  --pill-success-text: #6ee7b7;
+  --pill-success-border: rgba(16, 185, 129, 0.45);
+
+  --pill-info-bg: rgba(167, 139, 250, 0.16);
+  --pill-info-text: #ddd6fe;
+  --pill-info-border: rgba(167, 139, 250, 0.45);
+}
+
+[data-theme="light"] {
+  --bg-canvas: #f5f7fb;
+  --bg-sidebar: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f8fafc;
+  --bg-subtle: #f1f5f9;
+  --border-muted: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
+  --text-muted: #64748b;
+
+  --accent-primary: #3b82f6;
+  --accent-primary-hover: #2563eb;
+  --accent-blue: #2563eb;
+  --accent-success: #059669;
+  --accent-warning: #d97706;
+  --accent-danger: #dc2626;
+  --accent-purple: #7c3aed;
+
+  --hero-kpi-gradient: linear-gradient(135deg, #38bdf8 0%, #2563eb 100%);
+  --card-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+  --bar-stripe-a: rgba(59, 130, 246, 0.16);
+  --bar-stripe-b: rgba(226, 232, 240, 0.9);
+  --bar-top-gradient: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%);
+  --grid-line: rgba(15, 23, 42, 0.07);
+
+  --pill-mock-bg: #ecfdf5;
+  --pill-mock-text: #047857;
+  --pill-mock-border: #a7f3d0;
+
+  --pill-role-bg: #eff6ff;
+  --pill-role-text: #1d4ed8;
+  --pill-role-border: #bfdbfe;
+
+  --pill-danger-bg: #fef2f2;
+  --pill-danger-text: #b91c1c;
+  --pill-danger-border: #fecaca;
+
+  --pill-warning-bg: #fffbeb;
+  --pill-warning-text: #b45309;
+  --pill-warning-border: #fde68a;
+
+  --pill-success-bg: #ecfdf5;
+  --pill-success-text: #047857;
+  --pill-success-border: #a7f3d0;
+
+  --pill-info-bg: #f5f3ff;
+  --pill-info-text: #6d28d9;
+  --pill-info-border: #ddd6fe;
+}
+
+:root {
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: 0.9rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}

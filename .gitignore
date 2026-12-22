@@ -1,0 +1,48 @@
+# Environment and secret files (never commit real secrets)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+
+# Python environments and caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+dist/
+build/
+
+# Node.js and Vite frontend artifacts
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+npm-debug.log*
+
+# Local evidence storage, uploads, and transient databases
+backend/storage/
+backend/uploads/
+storage/
+uploads/
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs and OS/editor noise
+logs/
+*.log
+.DS_Store
+Thumbs.db

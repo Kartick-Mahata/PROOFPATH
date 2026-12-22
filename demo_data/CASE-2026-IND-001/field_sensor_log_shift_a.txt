@@ -1,0 +1,5 @@
+temperature: 42 C
+valve_status: SAFE
+observed_at: 2026-12-20T09:15:00Z
+inspector: Shift A Telemetry Unit
+notes: Routine morning sweep of Substation Transformer B-04 showed normal surface temperature.

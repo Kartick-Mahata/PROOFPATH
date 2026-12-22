@@ -1,0 +1,5 @@
+temperature: 88.5 C
+valve_status: UNSAFE
+observed_at: 2026-12-20T14:42:00Z
+calibration_reference: CAL-CERT-2026-B04-SYNTHETIC
+notes: Independent calibrated infrared probe confirms elevated bushing temperature and oil weepage on Transformer B-04.
